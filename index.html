@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="id"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Chat Global</title>
+<style>
+*{box-sizing:border-box;font-family:system-ui,Arial}body{margin:0;min-height:100vh;background:linear-gradient(135deg,var(--bg1,#0b3d91),var(--bg2,#00c6ff));color:#fff}
+:root{--acc:#00a2ff;--blur:18px;--rad:18px;--fs:15px}
+.glass{background:rgba(255,255,255,.16);backdrop-filter:blur(var(--blur));border:1px solid rgba(255,255,255,.35);border-radius:22px}
+#app{width:min(1180px,100%);margin:auto;height:100dvh;display:flex;flex-direction:column;padding:10px;gap:10px}
+header{padding:14px;display:flex;justify-content:space-between;align-items:center}h1{font-size:20px;margin:0}
+.badge{background:var(--acc);border-radius:50%;padding:1px 6px;font-size:12px;box-shadow:0 0 12px var(--acc)}
+main{flex:1;display:grid;grid-template-columns:clamp(260px,32vw,360px) 1fr;gap:10px;min-height:0}
+@media(max-width:700px){main{grid-template-columns:1fr}#side{display:none}#side.open{display:block;position:absolute;inset:70px 10px 10px;z-index:5}}
+#side,#chat{padding:12px;overflow:auto}.item{padding:12px;border-radius:16px;background:rgba(255,255,255,.14);margin:8px 0;cursor:pointer}
+#msgs{display:flex;flex-direction:column;gap:8px;overflow:auto;flex:1;padding:8px}
+.msg{max-width:75%;padding:10px 13px;border-radius:var(--rad);background:rgba(255,255,255,.22);font-size:var(--fs);align-self:flex-start}
+.me{align-self:flex-end;background:var(--acc)}small{opacity:.85;display:block}
+.row{display:flex;gap:8px;flex-wrap:wrap}input,select,textarea{flex:1;padding:12px;border:0;border-radius:14px;min-width:120px}
+button{border:0;border-radius:14px;padding:11px 14px;background:var(--acc);color:#fff;font-weight:700;cursor:pointer}
+button.alt{background:rgba(255,255,255,.25)}dialog{border:0;border-radius:22px;max-width:92vw;width:520px}
+.stk{font-size:38px;background:none;padding:4px}.theme{width:52px;height:52px;border-radius:16px}
+.avatar{font-size:28px}.hidden{display:none}
+body{background:#0e1621;color:#e6edf3}.glass{background:#17212b;border:1px solid #22303d;border-radius:14px;backdrop-filter:none}#app{padding:0;gap:0}header{border-radius:0;padding:12px 16px}main{gap:0}#side{border-radius:0;background:#17212b}#chat{border:0;border-radius:0;background:#0e1621}.item{background:transparent;border-radius:10px}.item:hover{background:#202b36}.msg{background:#182533}.me{background:#2b5278}input,select{background:#242f3d;color:#fff;border-radius:10px}button{background:#2ea6ff;border-radius:10px}button.alt{background:#242f3d}.badge{box-shadow:none}h3{font-size:14px;color:#8aa0b4}dialog{background:#17212b;color:#fff}small{color:#8aa0b4}#register{max-width:380px;margin:12vh auto;width:calc(100% - 32px);animation:pop .55s ease}@keyframes pop{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}@media(max-width:700px){header{flex-wrap:wrap}header button{padding:9px 10px;font-size:13px}}</style><script src="https://unpkg.com/mqtt@5/dist/mqtt.min.js"></script></head><body>
+<div id="app">
+<header class="glass"><div><h1>Chat Global <span class="badge" id="myBadge">✓</span></h1><small id="meInfo"></small></div>
+<div class="row"><button class="alt" onclick="side.classList.toggle('open')">☰</button><button onclick="openDlg('profileDlg')">Profil</button><button class="alt" onclick="logout()">Ganti Akun</button><button onclick="openDlg('themeDlg')">Tema</button><button id="devBtn" class="hidden" onclick="openDlg('devDlg');renderDev()">Developer</button></div></header>
+
+<section id="register" class="glass" style="padding:28px"><h2>Chat Global</h2><p><small>Masuk pakai nama, langsung gabung ke Global Chat.</small></p>
+<div class="row"><button id="btnUser" onclick="modeLogin('user')">User</button><button id="btnDev" class="alt" onclick="modeLogin('dev')">Developer</button></div>
+<div style="height:10px"></div>
+<div class="row"><input id="regName" placeholder="Nama kamu" onkeydown="if(event.key=='Enter')register()"></div>
+<div class="row hidden" id="devPassRow" style="margin-top:8px"><input id="devPass" type="password" placeholder="Password developer" onkeydown="if(event.key=='Enter')register()"></div>
+<div class="row" style="margin-top:10px"><button style="flex:1" onclick="register()">Masuk</button></div></section>
+
+<main id="main" class="hidden">
+<aside id="side" class="glass">
+<h3>Global Chat <span class="badge">✓</span></h3><div class="item" onclick="setRoom('global','Global Chat ✓')">Global Chat <span class="badge">GLOBAL</span><small>Semua user masuk otomatis</small></div>
+<h3>Status</h3><div class="row"><input id="statusTxt" placeholder="Caption status"><label style="padding:11px;border-radius:10px;background:#242f3d;cursor:pointer">Foto/Video<input id="statusInput" type="file" accept="image/*,video/*" hidden onchange="statusFile(this)"></label><button onclick="addStatus()">Post</button></div><div id="statusPrev"></div><div id="statusList"></div>
+<h3>Add Teman</h3><div class="row"><input id="addUser" placeholder="@username / nama"><button onclick="addFriend()">Add</button></div><div id="friends"></div>
+<h3>Member / Cari Temen</h3><div id="members"></div>
+</aside>
+<section id="chat" class="glass" style="display:flex;flex-direction:column">
+<div class="row" style="justify-content:space-between"><b id="roomTitle">Global Chat ✓</b><span><button class="alt" onclick="callUI('Panggilan suara')">📞</button> <button class="alt" onclick="callUI('Video call')">📹</button></span></div>
+<div id="msgs"></div>
+<div id="stickers" class="hidden"></div>
+<div class="row"><button class="alt" onclick="stickers.classList.toggle('hidden')">Sticker</button><label class="alt" style="padding:11px;border-radius:14px;background:rgba(255,255,255,.25);cursor:pointer">Galeri<input type="file" accept="image/*,video/*" hidden onchange="sendFile(this)"></label><button class="alt" onclick="sendAudio()">🎤</button><input id="txt" placeholder="Ketik pesan..." onkeydown="if(event.key=='Enter')send()"><button onclick="send()">Kirim</button></div>
+</section></main></div>
+
+<dialog id="profileDlg"><h3>Profil</h3>
+<p>Foto profil dari galeri:</p><input type="file" accept="image/*" onchange="setPhoto(this)"><br><img id="photoPrev" style="width:90px;height:90px;object-fit:cover;border-radius:50%">
+<div class="row"><input id="pName" placeholder="Nama"><input id="pBio" placeholder="Bio"><input id="pBirth" type="date"></div>
+<p>Logo premium sendiri:</p><select id="pBadge"><option>✓</option><option>★</option><option>👑</option><option>⚡</option><option>💎</option><option>🔥</option><option>❤️</option></select>
+<input type="color" id="pBadgeColor" value="#00a2ff">
+<div class="row"><button onclick="saveProfile()">Simpan</button><button class="alt" onclick="profileDlg.close()">Tutup</button></div></dialog>
+
+<dialog id="themeDlg"><h3>Tema</h3><div class="row" id="themes"></div>
+<p>Warna aksen <input type="color" onchange="setVar('--acc',this.value)"></p>
+<p>Blur <input type="range" min="0" max="30" value="18" oninput="setVar('--blur',this.value+'px')"></p>
+<p>Radius bubble <input type="range" min="6" max="30" value="18" oninput="setVar('--rad',this.value+'px')"></p>
+<p>Ukuran teks <input type="range" min="12" max="20" value="15" oninput="setVar('--fs',this.value+'px')"></p>
+<button onclick="themeDlg.close()">Tutup</button></dialog>
+
+<dialog id="devDlg"><h3>Panel Developer</h3><p>Manage akun, premium, banned user.</p><div id="devList"></div><button onclick="devDlg.close()">Tutup</button></dialog>
+<dialog id="callDlg"><h3 id="callTitle"></h3><video id="cam" autoplay muted playsinline style="width:100%;border-radius:18px;background:#111"></video><p id="callTimer">00:00 • preview lokal</p><div class="row"><button class="alt">🎤 Mute</button><button class="alt">📷 Kamera</button><button style="background:red" onclick="endCall()">Tutup</button></div></dialog>
+
+<script>
+let db=JSON.parse(localStorage.getItem('hanzchat')||'{"users":[],"msgs":[],"status":[]}');
+let me=JSON.parse(localStorage.getItem('hanzme')||'null'),room='global',stream;
+const save=()=>{localStorage.setItem('hanzchat',JSON.stringify(db));localStorage.setItem('hanzme',JSON.stringify(me))};
+const badge=u=>`<span class="badge" style="background:${u.color||'#00a2ff'}">${u.badge||'✓'}</span>`;
+let loginMode='user',isDev=localStorage.getItem('hanzdev')=='1';
+function modeLogin(m){loginMode=m;devPassRow.classList.toggle('hidden',m!='dev');btnUser.className=m=='user'?'':'alt';btnDev.className=m=='dev'?'':'alt'}
+function register(){let n=regName.value.trim();if(!n)return alert('Isi nama dulu bang');
+if(loginMode=='dev'){if(devPass.value!='hanzmeta')return alert('Password developer salah');isDev=true;localStorage.setItem('hanzdev','1')}else{isDev=false;localStorage.removeItem('hanzdev')}
+let un=n.toLowerCase().replace(/[^a-z0-9]+/g,'');me=db.users.find(u=>u.username==un)||{id:un,name:n,username:un,friends:[],bio:'',birth:'',badge:'✓',color:'#00a2ff',premium:true,banned:false,photo:'😎'};
+let baru=!db.users.find(u=>u.id==me.id);if(baru)db.users.push(me);db.msgs.push({room:'global',name:'Sistem',badge:'✓',text:baru?`${n} bergabung ke Chat Global`:`${n} masuk ke Chat Global`,sys:1})
+save();show()}
+function logout(){me=null;isDev=false;localStorage.removeItem('hanzdev');localStorage.removeItem('hanzme');location.reload()}
+
+let mqttC=null;const TOPIC='chatglobal/hanzmeta/v1';
+function netConnect(){if(mqttC||typeof mqtt=='undefined')return;
+mqttC=mqtt.connect('wss://broker.hivemq.com:8884/mqtt',{clientId:'hanz_'+me.id+'_'+Math.random().toString(16).slice(2,8),clean:true});
+mqttC.on('connect',()=>{mqttC.subscribe(TOPIC+'/#');
+netPub('user/'+me.id,{t:'user',u:me},true);
+netPub('event',{t:'join',id:'j'+Date.now()+me.id,name:me.name,text:me.name+' bergabung ke Chat Global'});});
+mqttC.on('message',(topic,payload)=>{try{let d=JSON.parse(payload.toString());
+if(d.t=='msg'&&!db.msgs.find(m=>m.id==d.m.id)){db.msgs.push(d.m);save();render()}
+if(d.t=='join'&&d.name!=me.name&&!db.msgs.find(m=>m.id==d.id)){db.msgs.push({id:d.id,room:'global',name:'Sistem',badge:'✓',text:d.text});save();render()}
+if(d.t=='user'&&d.u.id!=me.id){let i=db.users.findIndex(u=>u.id==d.u.id);if(i<0)db.users.push(d.u);else db.users[i]={...db.users[i],...d.u};save();render()}
+if(d.t=='status'&&!db.status.find(x=>x.id==d.s.id)){db.status.unshift(d.s);save();render()}
+}catch(e){}});}
+function netPub(sub,obj,retain){if(mqttC&&mqttC.connected)mqttC.publish(TOPIC+'/'+sub,JSON.stringify(obj),{retain:!!retain,qos:1})}
+function show(){if(!me)return;devBtn.classList.toggle('hidden',!isDev);netConnect();registerEl();main.classList.remove('hidden');meInfo.textContent='@'+(me.username||me.name);myBadge.textContent=me.badge;render()}
+function registerEl(){document.getElementById('register').classList.add('hidden')}
+function render(){msgs.innerHTML=db.msgs.filter(m=>m.room==room).map(m=>`<div class="msg ${me&&m.uid==me.id?'me':''}"><small>${m.photo||''} ${m.name} <span class="badge">${m.badge||'✓'}</span></small>${m.html||m.text}</div>`).join('');
+members.innerHTML=db.users.filter(u=>u.id!=me.id).map(u=>`<div class="item" onclick="openDM('${u.id}','${u.name}')">${u.photo&&u.photo.startsWith('data:')?`<img src="${u.photo}" style="width:34px;height:34px;border-radius:50%;object-fit:cover">`:'😎'} ${u.name} ${badge(u)} ${u.banned?'<b style=color:red>BANNED</b>':''}<small>${u.bio||''} ${u.birth||''}</small></div>`).join('');
+statusList.innerHTML=db.status.map(s=>`<div class="item">${s.name} ${badge(s)}<small>${s.text||''}</small>${s.media?(s.media.startsWith('data:video')?`<video src="${s.media}" controls playsinline style="width:100%;border-radius:12px"></video>`:`<img src="${s.media}" style="width:100%;border-radius:12px">`):''}</div>`).join('');
+friends.innerHTML=(me.friends||[]).map(f=>{let u=db.users.find(x=>x.username==f);return u?`<div class="item" onclick="openDM('${u.id}','${u.name}')">${u.name} ${badge(u)}<small>@${f}</small></div>`:''}).join('');
+msgs.scrollTop=1e9}
+function dmRoom(a,b){return 'dm_'+[a,b].sort().join('_')}
+function openDM(id,name){if(id==me.id)return;room=dmRoom(me.id,id);roomTitle.textContent=name+' ✓';side.classList.remove('open');render()}
+function setRoom(r,t){room=r;roomTitle.textContent=t||'Global Chat ✓';side.classList.remove('open');render()}
+function push(text,html){if(me.banned)return alert('Akun kamu dibanned developer');let m={id:'m'+Date.now()+me.id,room,uid:me.id,name:me.name,badge:me.badge,text,html};db.msgs.push(m);save();render();netPub('msg',{t:'msg',m})}
+function send(){if(txt.value.trim())push(txt.value);txt.value=''}
+let statusMedia='';function statusFile(i){let f=i.files[0];if(!f)return;if(f.size>8*1024*1024)return alert('Max 8MB');let r=new FileReader();r.onload=()=>{statusMedia=r.result;statusPrev.innerHTML=f.type.startsWith('video')?`<video src="${r.result}" controls style="width:100%;border-radius:12px"></video>`:`<img src="${r.result}" style="width:100%;border-radius:12px">`};r.readAsDataURL(f)}
+function addFriend(){let q=addUser.value.replace('@','').trim().toLowerCase().replace(/[^a-z0-9]+/g,'');if(!q||q==me.id)return;let u=db.users.find(x=>x.username==q||x.name.toLowerCase().replace(/[^a-z0-9]+/g,'')==q);if(!u){u={id:q,name:addUser.value.replace('@','').trim(),username:q,friends:[],bio:'',birth:'',badge:'✓',color:'#00a2ff',premium:true,banned:false,photo:''};db.users.push(u)}me.friends=me.friends||[];if(!me.friends.includes(u.username))me.friends.push(u.username);let mine=db.users.find(x=>x.id==me.id);if(mine)mine.friends=me.friends;addUser.value='';save();openDM(u.id,u.name)}
+function addStatus(){if(me.banned)return alert('Dibanned');if(!statusTxt.value.trim()&&!statusMedia)return alert('Isi caption atau pilih foto/video');let st={id:'s'+Date.now()+me.id,name:me.name,badge:me.badge,color:me.color,text:statusTxt.value,media:statusMedia};db.status.unshift(st);if(!statusMedia||statusMedia.length<60000)netPub('status',{t:'status',s:st});statusMedia='';statusTxt.value='';statusPrev.innerHTML='';try{save()}catch(e){db.status[0].media='';save()}render()}
+function sendFile(i){let f=i.files[0];if(!f)return;let r=new FileReader();r.onload=()=>push('',f.type.startsWith('video')?`<video src="${r.result}" controls style="max-width:240px;border-radius:14px"></video>`:`<img src="${r.result}" style="max-width:240px;border-radius:14px">`);r.readAsDataURL(f)}
+async function sendAudio(){try{let s=await navigator.mediaDevices.getUserMedia({audio:true});let rec=new MediaRecorder(s),c=[];rec.ondataavailable=e=>c.push(e.data);rec.onstop=()=>{let r=new FileReader();r.onload=()=>push('',`<audio controls src="${r.result}"></audio>`);r.readAsDataURL(new Blob(c))};rec.start();alert('Rekam 3 detik...');setTimeout(()=>rec.stop(),3000)}catch(e){alert('Izin mic ditolak')}}
+function setPhoto(i){let r=new FileReader();r.onload=()=>{me.photo=r.result;photoPrev.src=r.result};r.readAsDataURL(i.files[0])}
+function saveProfile(){Object.assign(me,{name:pName.value||me.name,bio:pBio.value,birth:pBirth.value,badge:pBadge.value,color:pBadgeColor.value});
+let u=db.users.find(x=>x.id==me.id);Object.assign(u,me);save();show();profileDlg.close()}
+function openDlg(id){let d=document.getElementById(id);if(id=='profileDlg'){pName.value=me?.name||'';pBio.value=me?.bio||'';pBirth.value=me?.birth||''}d.showModal()}
+async function perm(t){try{await navigator.mediaDevices.getUserMedia(t=='video'?{video:true}:{audio:true});alert('Izin diizinkan ✅')}catch(e){alert('Izin ditolak ❌')}}
+async function callUI(t){callTitle.textContent=t;callDlg.showModal();try{stream=await navigator.mediaDevices.getUserMedia({video:true,audio:true});cam.srcObject=stream}catch(e){}}
+function endCall(){stream?.getTracks().forEach(t=>t.stop());callDlg.close()}
+function renderDev(){devList.innerHTML=db.users.map((u,i)=>`<div class="item">${u.name} ${badge(u)}<small>${u.bio||''}</small><button onclick="db.users[${i}].banned=!db.users[${i}].banned;save();renderDev();render()">${u.banned?'Unbanned':'Banned'}</button> <button onclick="db.users[${i}].premium=!db.users[${i}].premium;save();renderDev()">Premium</button> <button style="background:red" onclick="db.users.splice(${i},1);save();renderDev();render()">Hapus</button></div>`).join('')||'Belum ada user'}
+const TH=[['Biru','#0b3d91','#00c6ff','#00a2ff'],['Emerald','#064e3b','#10b981','#10b981'],['Galaxy','#2e1065','#9333ea','#a855f7'],['Sakura','#831843','#f9a8d4','#ec4899'],['Emas','#451a03','#f59e0b','#f59e0b'],['AMOLED','#000','#111','#fff'],['Sunset','#7c2d12','#f97316','#fb923c'],['Ruby','#450a0a','#dc2626','#ef4444']];
+themes.innerHTML=TH.map(t=>`<button class="theme" title="${t[0]} Premium" style="background:linear-gradient(135deg,${t[1]},${t[2]})" onclick="setTheme('${t[1]}','${t[2]}','${t[3]}')"></button>`).join('');
+function setTheme(a,b,c){setVar('--bg1',a);setVar('--bg2',b);setVar('--acc',c);localStorage.setItem('hanztheme',JSON.stringify([a,b,c]))}
+function setVar(k,v){document.documentElement.style.setProperty(k,v)}
+let th=JSON.parse(localStorage.getItem('hanztheme')||'null');if(th)setTheme(...th);
+stickers.innerHTML='😂🤣😍🥰😎🔥❤️👍🙏😭😱🥳🐶🐱🐼🍔🍕🍟⚽🎮💎👑⭐⚡🌈'.split('').map(s=>`<button class="stk" onclick="push('','<span style=font-size:64px>${s}</span>')">${s}</button>`).join('');
+if(me)show();
+</script></body></html>
